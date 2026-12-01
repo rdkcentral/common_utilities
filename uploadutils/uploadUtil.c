@@ -115,7 +115,8 @@ int performS3PutUpload(const char *s3url, const char *localfile, MtlsAuth_t *aut
         COMMONUTILITIES_ERROR("%s: Failed to set protocol restriction: %s\n",
                               __FUNCTION__,
                               curl_easy_strerror(ret_code));
-        __uploadutil_set_status(0, (int)ret_code);
+        __uploadutil_set_status(0, (int)ret_code);
+
         urlHelperDestroyCurl(curl);
         return -1;
     }
@@ -127,7 +128,8 @@ int performS3PutUpload(const char *s3url, const char *localfile, MtlsAuth_t *aut
         COMMONUTILITIES_ERROR("%s: Failed to set redirect protocol restriction: %s\n",
                               __FUNCTION__,
                               curl_easy_strerror(ret_code));
-        __uploadutil_set_status(0, (int)ret_code);
+        __uploadutil_set_status(0, (int)ret_code);
+
         urlHelperDestroyCurl(curl);
         return -1;
     }
@@ -204,6 +206,7 @@ int performS3PutUpload(const char *s3url, const char *localfile, MtlsAuth_t *aut
 #endif
     ret_code = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    urlHelperLogCurlFailure(curl, ret_code);
 
     fclose(fp);
     doStopUpload(curl);
@@ -345,6 +348,7 @@ int performHttpMetadataPost(void *in_curl,
     if (ret_code != CURLE_OK) {
         COMMONUTILITIES_ERROR("%s: curl_easy_perform failed: %s\n",
                 __FUNCTION__, curl_easy_strerror(ret_code));
+        urlHelperLogCurlFailure(curl, ret_code);
     } else {
         COMMONUTILITIES_INFO("%s: curl_easy_perform success\n", __FUNCTION__);
     }
