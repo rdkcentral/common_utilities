@@ -99,6 +99,20 @@ AC_ARG_ENABLE([mountutils],
 AM_CONDITIONAL([IS_LIBRDKCONFIG_ENABLED], [test x$IS_LIBRDKCONFIG_ENABLED = xtrue])
 AC_SUBST(LIBRDKCONFIG_FLAG)
 
+AC_ARG_ENABLE([curl-debug],
+        AS_HELP_STRING([--enable-curl-debug],[enables curl verbose/cert debug logging, may print secrets (default is no)]),
+        [
+          case "${enableval}" in
+           yes) IS_CURL_DEBUG_ENABLED=true
+                CURL_DEBUG_FLAG=" -DCURL_DEBUG ";;
+           no)  IS_CURL_DEBUG_ENABLED=false ;;
+          *) AC_MSG_ERROR([bad value ${enableval} for --enable-curl-debug]) ;;
+           esac
+           ],
+        [IS_CURL_DEBUG_ENABLED=false])
+AM_CONDITIONAL([IS_CURL_DEBUG_ENABLED], [test x$IS_CURL_DEBUG_ENABLED = xtrue])
+AC_SUBST(CURL_DEBUG_FLAG)
+
 # Checks for typedefs, structures, and compiler characteristics.
 AC_HEADER_STDBOOL
 AC_C_INLINE
