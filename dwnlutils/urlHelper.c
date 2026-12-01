@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <pthread.h>
 #include <sys/time.h>
+#include <errno.h>
 
 #include "rdkv_cdl_log_wrapper.h"
 
@@ -30,6 +31,113 @@
 pthread_once_t initOnce = PTHREAD_ONCE_INIT;
 
 static long performRequest(CURL *curl, CURLcode *curl_code);
+
+/* Per-thread buffer that libcurl fills with a detailed error message
+ * (only attached to the handle when CURL_DEBUG is defined) */
+static __thread char g_curl_errbuf[CURL_ERROR_SIZE];
+
+/* Description: Attach a detailed error message buffer to the curl handle.
+ * Compiled to a no-op unless CURL_DEBUG is defined.
+ * */
+void urlHelperEnableErrorBuffer(CURL *curl) {
+    g_curl_errbuf[0] = '\0';
+#ifdef CURL_DEBUG
+    if (curl != NULL) {
+        CURLcode rc = curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, g_curl_errbuf);
+        if (rc != CURLE_OK) {
+            COMMONUTILITIES_ERROR("CURL: CURLOPT_ERRORBUFFER failed msg:%s\n", curl_easy_strerror(rc));
+        }
+    }
+#else
+    (void)curl;
+#endif
+}
+
+/* Description: Log extra diagnostics after a failed curl_easy_perform().
+ * Covers TLS/cert related failures (e.g. 58 CURLE_SSL_CERTPROBLEM).
+ * */
+void urlHelperLogCurlFailure(CURL *curl, CURLcode curlcode) {
+    const char *hint = NULL;
+    if (curlcode == CURLE_OK) {
+        return;
+    }
+    switch (curlcode) {
+        case CURLE_SSL_CERTPROBLEM:     /* 58 */
+            hint = "local client certificate/key could not be used (missing, unreadable, wrong password, bad format or engine problem)";
+            break;
+        case CURLE_SSL_CACERT_BADFILE:  /* 77 */
+            hint = "CA bundle file missing or unreadable";
+            break;
+        case CURLE_PEER_FAILED_VERIFICATION: /* 60 */
+            hint = "server certificate verification failed (untrusted CA, expired or hostname mismatch)";
+            break;
+        case CURLE_SSL_CONNECT_ERROR:   /* 35 */
+            hint = "TLS handshake failed";
+            break;
+        case CURLE_SSL_ENGINE_NOTFOUND: /* 53 */
+        case CURLE_SSL_ENGINE_SETFAILED: /* 54 */
+        case CURLE_SSL_ENGINE_INITFAILED: /* 66 */
+            hint = "SSL engine problem";
+            break;
+        default:
+            break;
+    }
+    if (hint == NULL) {
+        return;
+    }
+    COMMONUTILITIES_ERROR("CURL SSL DIAG: code=%d (%s) - %s\n", curlcode, curl_easy_strerror(curlcode), hint);
+    if (g_curl_errbuf[0] != '\0') {
+        COMMONUTILITIES_ERROR("CURL SSL DIAG: curl error buffer: %s\n", g_curl_errbuf);
+    } else {
+#ifndef CURL_DEBUG
+        COMMONUTILITIES_INFO("CURL SSL DIAG: rebuild with CURL_DEBUG to capture the detailed curl error buffer/verbose trace\n");
+#endif
+    }
+#ifdef CURL_DEBUG
+    if (curl != NULL) {
+        long verify_result = -1;
+        if (curl_easy_getinfo(curl, CURLINFO_SSL_VERIFYRESULT, &verify_result) == CURLE_OK) {
+            COMMONUTILITIES_ERROR("CURL SSL DIAG: ssl verify result=%ld\n", verify_result);
+        }
+    }
+#else
+    (void)curl;
+#endif
+}
+
+/* Description: Log state of the client certificate file used for mTLS (no secrets logged) */
+static void logMtlsCertDiagnostics(const MtlsAuth_t *sec) {
+    struct stat st;
+    FILE *fp = NULL;
+    int first_byte = EOF;
+
+    if (sec->cert_name[0] == '\0') {
+        COMMONUTILITIES_ERROR("%s: cert name is EMPTY\n", __FUNCTION__);
+        return;
+    }
+    if (stat(sec->cert_name, &st) != 0) {
+        COMMONUTILITIES_ERROR("%s: stat(%s) failed errno=%d (%s)\n", __FUNCTION__, sec->cert_name, errno, strerror(errno));
+        return;
+    }
+    COMMONUTILITIES_INFO("%s: cert=%s size=%ld mode=%o regular=%d readable=%d\n", __FUNCTION__,
+                         sec->cert_name, (long)st.st_size, (unsigned int)(st.st_mode & 0777),
+                         S_ISREG(st.st_mode) ? 1 : 0, access(sec->cert_name, R_OK) == 0 ? 1 : 0);
+    if (st.st_size == 0) {
+        COMMONUTILITIES_ERROR("%s: cert file %s is EMPTY\n", __FUNCTION__, sec->cert_name);
+    }
+    fp = fopen(sec->cert_name, "rb");
+    if (fp == NULL) {
+        COMMONUTILITIES_ERROR("%s: fopen(%s) failed errno=%d (%s)\n", __FUNCTION__, sec->cert_name, errno, strerror(errno));
+        return;
+    }
+    first_byte = fgetc(fp);
+    fclose(fp);
+    if (strcmp(sec->cert_type, "P12") == 0 && first_byte != 0x30) {
+        COMMONUTILITIES_ERROR("%s: P12 file does not start with DER SEQUENCE (0x30), first byte=0x%02x - file may be corrupt or not PKCS12\n",
+                              __FUNCTION__, first_byte & 0xFF);
+    }
+    COMMONUTILITIES_INFO("%s: cert type=%s password length=%zu\n", __FUNCTION__, sec->cert_type, strlen(sec->key_pas));
+}
 /*Use for forcefully stop download */
 static int force_stop = 0;
 
@@ -85,6 +193,7 @@ static long performRequest(CURL *curl, CURLcode *curl_ret_status) {
     if(curlcode == CURLE_SSL_CERTPROBLEM) {
         COMMONUTILITIES_ERROR("cURL could not use mTLS certificate\n");
     }
+    urlHelperLogCurlFailure(curl, curlcode);
 
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
     curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &serverurl);
@@ -184,6 +293,7 @@ CURLcode setMtlsHeaders(CURL *curl, MtlsAuth_t *sec) {
         return code;
     }
     COMMONUTILITIES_INFO("%s: certfile:%s:cert type:%s\n", __FUNCTION__, sec->cert_name, sec->cert_type);
+    logMtlsCertDiagnostics(sec);
 
 #ifdef LIBRDKCERTSELECTOR
     COMMONUTILITIES_INFO("%s: engine type:%s\n", __FUNCTION__, sec->engine);
@@ -201,6 +311,15 @@ CURLcode setMtlsHeaders(CURL *curl, MtlsAuth_t *sec) {
     do {
     if((strcmp(sec->cert_type, "P12")) == 0) {
         COMMONUTILITIES_INFO("%s : set certfile:%s:paswd:<> and type:%s\n", __FUNCTION__, sec->cert_name, sec->cert_type);
+#ifdef CURL_DEBUG
+        /* DEBUG ONLY: prints the cert password in clear text */
+        COMMONUTILITIES_INFO("%s : DEBUG certfile:%s paswd:%s engine:%s\n", __FUNCTION__, sec->cert_name, sec->key_pas,
+#ifdef LIBRDKCERTSELECTOR
+                             sec->engine);
+#else
+                             "(n/a)");
+#endif
+#endif
         code = curl_easy_setopt(curl, CURLOPT_SSLCERTTYPE, sec->cert_type);
         if(code != CURLE_OK) {
             COMMONUTILITIES_ERROR("%s : Curl CURLOPT_SSLCERTTYPE P12 failed with error %s\n", __FUNCTION__, curl_easy_strerror(code));
@@ -465,6 +584,7 @@ CURLcode setCommonCurlOpt(CURL *curl, const char *url, char *pPostFields, bool s
     if(ret_code != CURLE_OK) {
         COMMONUTILITIES_ERROR("CURL: CURLOPT_CONNECTTIMEOUT failed\n");
     }
+    urlHelperEnableErrorBuffer(curl);
     if(sslverify == true) {
         ret_code = curl_easy_setopt(curl, CURLOPT_SSL_VERIFYSTATUS, 1L);
         if(ret_code != CURLE_OK) {
