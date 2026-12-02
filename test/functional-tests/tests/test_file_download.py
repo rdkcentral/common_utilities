@@ -16,6 +16,8 @@
 #
 import pytest
 import subprocess
+from pathlib import Path
+from uuid import uuid4
 
 def test_dwnl_file_test():
     result = subprocess.run(['./dwnl_lib_test', '2'], stdout=subprocess.PIPE)
@@ -32,3 +34,12 @@ def test_dwnl_throttle_test():
 def test_dwnl_chunk_file_test():
     result = subprocess.run(['./dwnl_lib_test', '6'], stdout=subprocess.PIPE)
     assert result.returncode == 0
+
+def test_xconf_response_rejects_traversal_image_name():
+    image_name = f"../l2_unauthorized_{uuid4().hex}.bin"
+    unauthorized_file = Path("..") / image_name.removeprefix("../")
+
+    result = subprocess.run(["./dwnl_lib_test", "8", image_name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,)
+    assert result.returncode == 0, result.stdout
+    assert "Rejected traversal image name" in result.stdout
+    assert not unauthorized_file.exists()

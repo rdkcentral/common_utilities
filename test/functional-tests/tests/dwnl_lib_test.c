@@ -149,7 +149,37 @@ int main(int argc, char **argv) {
             exit(EXIT_FAILURE);
         }
         ret = (*fnptr_doAuthHttpFileDownload)(Curl_obj, &file_dwnl, &httpcode);
-    }else{
+    }else if (8 == atoi(argv[1])) { // XConf traversal image-name test
+        if (argc < 3) {
+            fprintf(stderr, "Image filename argument is required\n");
+            ret = EXIT_FAILURE;
+        } else {
+        snprintf(file_dwnl.pathname, sizeof(file_dwnl.pathname), "%s", argv[2]);
+        file_dwnl.chunk_dwnl_retry_time = 0;
+        file_dwnl.pDlData = NULL;
+        strcpy(file_dwnl.url,
+               "https://mockxconf:50052/getfirmwarefile/firmware_test.bin");
+        *(void **) (&fnptr_doHttpFileDownload) = dlsym(handle, "doHttpFileDownload");
+
+        if ((error = dlerror()) != NULL)
+        {
+          fprintf(stderr, "%s\n", error);
+          exit(EXIT_FAILURE);
+        }
+
+        ret = (*fnptr_doHttpFileDownload)(Curl_obj, &file_dwnl, NULL, 0, NULL, &httpcode);
+        if (ret == DWNL_FAIL) {
+            printf("Rejected traversal image name: %s\n",
+                   file_dwnl.pathname);
+            ret = EXIT_SUCCESS;
+        } else {
+            fprintf(stderr,
+                    "Traversal image name was accepted: %s\n",
+                    file_dwnl.pathname);
+            ret = EXIT_FAILURE;
+        }
+    }
+   }else{
         printf("Invalid argumenr pass.\n");
     }
     *(void **) (&fnptr_doStopDownload) = dlsym(handle, "doStopDownload");
