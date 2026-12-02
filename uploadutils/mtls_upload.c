@@ -449,3 +449,107 @@ int performMetadataPostWithCertRotationEx(const char *upload_url, const char *fi
 }
 
 
+int performMetapostDataWithoutCert(const char *url, const char *filepath)
+{
+#ifndef LIBRDKCERTSELECTOR
+    CURLcode ret_code = CURLE_OK;
+    long http_code = 0;
+    char fileFullpath[1024] = {0};
+    void *curl = NULL;
+    curl_mime *mime = NULL;
+    curl_mimepart *part = NULL;
+
+    /* Initialize curl */
+    curl = doCurlInit();
+    if (!curl) {
+        COMMONUTILITIES_ERROR("%s: Failed to initialize curl\n", __FUNCTION__);
+        return -1;
+    }
+
+    snprintf(fileFullpath, sizeof(fileFullpath), "/minidumps/%s",filepath);
+    COMMONUTILITIES_INFO("%s: fileFullpath = %s \n", __FUNCTION__, fileFullpath);
+
+    /* Verify file exists */
+    if(access(fileFullpath, F_OK)!= 0) {
+        COMMONUTILITIES_ERROR("%s: File not found: %s\n", __FUNCTION__, fileFullpath);
+        ret_code = CURLE_READ_ERROR;
+        goto cleanup;
+    }
+
+    mime = curl_mime_init(curl);
+    if (!mime) {
+        COMMONUTILITIES_ERROR("%s: curl_mime_init failed\n", __FUNCTION__);
+        ret_code = CURLE_OUT_OF_MEMORY;
+        goto cleanup;
+    }
+    part = curl_mime_addpart(mime);
+    if (!part) {
+        COMMONUTILITIES_ERROR("%s: curl_mime_addpart failed\n", __FUNCTION__);
+        ret_code = CURLE_OUT_OF_MEMORY;
+        goto cleanup;
+    }
+    ret_code = curl_mime_name(part, "files");
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: curl_mime_name failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    ret_code = curl_mime_filedata(part, fileFullpath);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: curl_mime_filedata failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    /* Set URL */
+    ret_code = curl_easy_setopt(curl, CURLOPT_URL, url);
+    if(ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: CURLOPT_URL failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    /* Set mime */
+    ret_code = curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: CURLOPT_MIMEPOST failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    ret_code = curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: CURLOPT_VERBOSE failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    /* Perform Request */
+    ret_code = curl_easy_perform(curl);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: curl_easy_perform failed: %s\n", __FUNCTION__, curl_easy_strerror(ret_code));
+	goto cleanup;
+    }
+
+    /* Extract HTTP code */
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    COMMONUTILITIES_INFO( "%s: HTTP response code=%ld\n", __FUNCTION__, http_code);
+
+    /* Report status for enhanced wrapper functions */
+    __uploadutil_set_status(http_code, (int)ret_code);
+
+cleanup:
+    if (mime)
+    {
+        curl_mime_free(mime);
+        mime = NULL;
+    }
+    if (curl)
+    {
+        /* Cleanup curl */
+        doStopUpload(curl);
+    }
+    if (ret_code != CURLE_OK)
+    {
+        COMMONUTILITIES_ERROR("%s: upload failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        return -1;
+    }
+
+    COMMONUTILITIES_INFO("%s: upload successful\n", __FUNCTION__);
+    return 0;
+#else
+    COMMONUTILITIES_ERROR("%s: Not supported with LIBRDKCERTSELECTOR\n", __FUNCTION__);
+    return -1;
+#endif
+}
