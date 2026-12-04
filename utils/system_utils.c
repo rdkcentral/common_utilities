@@ -17,6 +17,8 @@
  */
 
 #include <ctype.h>
+#include <stdio.h>
+#include <string.h>
 #include "rdkv_cdl_log_wrapper.h"
 #include "system_utils.h"
 #include <sys/stat.h>
@@ -99,6 +101,98 @@ int cmdExec(const char *cmd, char *output, unsigned int size_buff) {
     pclose(fp);
     return RDK_API_SUCCESS;
 }
+
+/** Execute an absolute program path without invoking a shell. */
+int cmdExecArgs(const char *executable, char *const argv[],
+                char *output, unsigned int size_buff)
+{
+    int pipefd[2];
+    int read_failed = 0;
+    int output_too_large = 0;
+    int child_status = 0;
+    size_t output_size = 0;
+    pid_t child_pid;
+    pid_t wait_result;
+
+    if (executable == NULL || executable[0] != '/' ||
+        argv == NULL || argv[0] == NULL ||
+        output == NULL || size_buff == 0 ||
+        size_buff > MAX_OUT_BUFF_POPEN) {
+        COMMONUTILITIES_ERROR("%s Invalid parameter\n", __FUNCTION__);
+        return RDK_API_FAILURE;
+    }
+
+    output[0] = '\0';
+    if (pipe(pipefd) == -1) {
+        COMMONUTILITIES_ERROR("%s pipe failed: %s\n", __FUNCTION__, strerror(errno));
+        return RDK_API_FAILURE;
+    }
+
+    child_pid = fork();
+    if (child_pid == -1) {
+        COMMONUTILITIES_ERROR("%s fork failed: %s\n", __FUNCTION__, strerror(errno));
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return RDK_API_FAILURE;
+    }
+
+    if (child_pid == 0) {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
+            _exit(127);
+        }
+	if (pipefd[1] != STDOUT_FILENO) {
+            close(pipefd[1]);
+	}
+        execv(executable, argv);
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+
+    for (;;) {
+        char chunk[256];
+        ssize_t bytes_read = read(pipefd[0], chunk, sizeof(chunk));
+        if (bytes_read == 0) {
+            break;
+        }
+        if (bytes_read == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            read_failed = 1;
+            break;
+        }
+
+        size_t available = (size_t)size_buff - 1 - output_size;
+        size_t bytes_to_copy = (size_t)bytes_read < available
+                                   ? (size_t)bytes_read
+                                   : available;
+        if (bytes_to_copy < (size_t)bytes_read) {
+            output_too_large = 1;
+        }
+        if (bytes_to_copy > 0) {
+            memcpy(output + output_size, chunk, bytes_to_copy);
+            output_size += bytes_to_copy;
+        }
+    }
+
+    close(pipefd[0]);
+    output[output_size] = '\0';
+
+    do {
+        wait_result = waitpid(child_pid, &child_status, 0);
+    } while (wait_result == -1 && errno == EINTR);
+
+    if (read_failed || output_too_large || wait_result == -1 ||
+        !WIFEXITED(child_status) || WEXITSTATUS(child_status) != 0) {
+        COMMONUTILITIES_ERROR("%s command execution failed\n", __FUNCTION__);
+        return RDK_API_FAILURE;
+    }
+
+    return RDK_API_SUCCESS;
+}
+
 /* Description: Function will provide file size
  * @param file_name: file name
  * @return int Success return file size and failure return -1
