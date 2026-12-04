@@ -54,6 +54,18 @@ int filePresentCheck(const char *file_name);
  */
 int cmdExec(const char *cmd, char *output, unsigned int size_buff);
 
+/** Execute an absolute program path with separate arguments and capture stdout.
+ *
+ *  Unlike cmdExec(), this function does not invoke a shell. The argv array
+ *  must be NULL-terminated, with argv[0] set to the program name.
+ *
+ *  @param executable Trusted absolute path to the executable.
+ *  @param argv NULL-terminated argument array.
+ *  @param output Buffer to receive standard output.
+ *  @param size_buff Output buffer size, from 1 through MAX_OUT_BUFF_POPEN.
+ *  @return RDK_API_SUCCESS on successful execution, otherwise RDK_API_FAILURE.
+ */
+int cmdExecArgs(const char *executable, char *const argv[], char *output, unsigned int size_buff);
 int getFileSize(const char *file_name);
 int logFileData(const char *file_path);
 int createDir(const char *dirname);
