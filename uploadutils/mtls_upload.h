@@ -115,12 +115,14 @@ int performMetadataPostWithCertRotationEx(const char *upload_url, const char *fi
                                           const char *extra_fields, MtlsAuth_t *sec_out,
                                           long *http_code_out);
 
+#ifdef _PLATFORM_BANANAPI_R4_
 /**
  * @brief Perform metadata POST - simplified API
  * @param url Target URL for metadata POST
  * @param filepath Dump file name
  */
 int performMetapostDataWithoutCert(const char *url, const char *filepath);
+#endif /* _PLATFORM_BANANAPI_R4_ */
 
 #ifdef __cplusplus
 }

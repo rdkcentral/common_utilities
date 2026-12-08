@@ -448,10 +448,9 @@ int performMetadataPostWithCertRotationEx(const char *upload_url, const char *fi
 #endif
 }
 
-
+#ifdef _PLATFORM_BANANAPI_R4_
 int performMetapostDataWithoutCert(const char *url, const char *filepath)
 {
-#ifndef LIBRDKCERTSELECTOR
     CURLcode ret_code = CURLE_OK;
     long http_code = 0;
     char fileFullpath[1024] = {0};
@@ -515,6 +514,16 @@ int performMetapostDataWithoutCert(const char *url, const char *filepath)
         COMMONUTILITIES_ERROR("%s: CURLOPT_VERBOSE failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
         goto cleanup;
     }
+    ret_code = curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: CURLOPT_CONNECTTIMEOUT failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
+    ret_code = curl_easy_setopt(curl, CURLOPT_TIMEOUT, 600L);
+    if (ret_code != CURLE_OK) {
+        COMMONUTILITIES_ERROR("%s: CURLOPT_TIMEOUT failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        goto cleanup;
+    }
     /* Perform Request */
     ret_code = curl_easy_perform(curl);
     if (ret_code != CURLE_OK) {
@@ -540,16 +549,13 @@ cleanup:
         /* Cleanup curl */
         doStopUpload(curl);
     }
-    if (ret_code != CURLE_OK)
+    if (ret_code != CURLE_OK || http_code < 200 || http_code >= 300)
     {
-        COMMONUTILITIES_ERROR("%s: upload failed (%s)\n", __FUNCTION__, curl_easy_strerror(ret_code));
+        COMMONUTILITIES_ERROR("%s: upload failed (curl=%s, HTTP=%ld)\n", __FUNCTION__, curl_easy_strerror(ret_code), http_code);
         return -1;
     }
 
     COMMONUTILITIES_INFO("%s: upload successful\n", __FUNCTION__);
     return 0;
-#else
-    COMMONUTILITIES_ERROR("%s: Not supported with LIBRDKCERTSELECTOR\n", __FUNCTION__);
-    return -1;
-#endif
 }
+#endif
