@@ -229,11 +229,17 @@ size_t GetPartnerId( char *pPartnerId, size_t szBufSize )
             fgets( pPartnerId, szBufSize, fp );
             fclose( fp );
         }
-        else if( (fp = popen( "syscfg get PartnerID", "r" )) != NULL )
+        else if( (fp = v_secure_popen( "r", "syscfg", "get", "PartnerID", NULL )) != NULL )
         {
-            fgets( pPartnerId, szBufSize, fp );
-            pclose( fp );
-        }			
+            if (fgets( pPartnerId, szBufSize, fp ) == NULL)
+	    {
+		    pPartnerId[0] = '\0';
+            }
+            if (v_secure_pclose( fp ) != EOK)
+            {
+		    COMMONUTILITIES_ERROR("GetPartnerId: v_secure_pclose failed\n");
+	    }
+	}
         else
         {
             snprintf( pPartnerId, szBufSize, "comcast" );
