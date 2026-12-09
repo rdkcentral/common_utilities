@@ -35,6 +35,7 @@
 #include <time.h>
 #include <fnmatch.h>
 #include <strings.h>
+#include <secure_wrapper.h>
 
 /** Description: File present check.
  *
@@ -81,7 +82,7 @@ int cmdExec(const char *cmd, char *output, unsigned int size_buff) {
         COMMONUTILITIES_ERROR("%s size_buff should not be > %d. Provided buffer size=%u\n", __FUNCTION__, MAX_OUT_BUFF_POPEN, size_buff);
         return ret;
     }
-    fp = popen(cmd, "r");
+    fp = v_secure_popen("r", "%s", cmd);
     if(fp == NULL) {
         COMMONUTILITIES_ERROR("%s Failed to open pipe command execution:%s\n", __FUNCTION__, cmd);
         return ret;
@@ -92,11 +93,11 @@ int cmdExec(const char *cmd, char *output, unsigned int size_buff) {
         output[nbytes_read] = '\0';
     }else {
         COMMONUTILITIES_ERROR("%s fread fails:%d\n", __FUNCTION__, nbytes_read);
-        pclose(fp);
+	v_secure_pclose(fp);
         return ret;
     }
 //    SWLOG_INFO("%s cmd:%s\n", __FUNCTION__, cmd);
-    pclose(fp);
+    v_secure_pclose(fp);
     return RDK_API_SUCCESS;
 }
 /* Description: Function will provide file size
@@ -1004,7 +1005,7 @@ void copyCommandOutput (char *cmd, char *out, int len)
     if(out != NULL)
         out[0] = 0;
 
-    fp = popen (cmd, "r");
+    fp = v_secure_popen("r", "%s", cmd);
     if (fp) {
         if(out) {
             if (fgets (out, len, fp) != NULL) {
@@ -1013,7 +1014,7 @@ void copyCommandOutput (char *cmd, char *out, int len)
                     out[len - 1] = 0;
             }
         }
-        pclose (fp);
+	v_secure_pclose(fp);
     }
     else {
         COMMONUTILITIES_WARN("Failed to run the command: %s\n", cmd);
