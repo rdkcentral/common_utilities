@@ -229,7 +229,7 @@ size_t GetPartnerId( char *pPartnerId, size_t szBufSize )
             fgets( pPartnerId, szBufSize, fp );
             fclose( fp );
         }
-        else if( (fp = v_secure_popen( "r", "syscfg", "get", "PartnerID", NULL )) != NULL )
+        else if( (fp = v_secure_popen( "r", "syscfg get PartnerID" )) != NULL )
         {
             if (fgets( pPartnerId, szBufSize, fp ) == NULL)
 	    {
