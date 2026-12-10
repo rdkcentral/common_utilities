@@ -128,7 +128,7 @@ int cmdExec(const char *cmd, char *output, unsigned int size_buff) {
         output[nbytes_read] = '\0';
     }else {
         COMMONUTILITIES_ERROR("%s fread fails:%d\n", __FUNCTION__, nbytes_read);
-	pclose(fp);
+        pclose(fp);
         return ret;
     }
 //    SWLOG_INFO("%s cmd:%s\n", __FUNCTION__, cmd);
@@ -1049,7 +1049,7 @@ void copyCommandOutput (char *cmd, char *out, int len)
                     out[len - 1] = 0;
             }
         }
-	pclose(fp);
+        pclose (fp);
     }
     else {
         COMMONUTILITIES_WARN("Failed to run the command: %s\n", cmd);
