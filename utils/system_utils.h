@@ -31,6 +31,7 @@
 #define RDK_FILEPATH_LEN    128
 #define RDK_APP_PATH_LEN   256
 #define RDK_MB_SIZE        (1024 * 1024)
+#define SECCMD_GETSERVICEURL    "GetServiceUrl %d %s"
 
 /** Description: File present check.
  *
@@ -53,6 +54,27 @@ int filePresentCheck(const char *file_name);
  *  NOTE: The size_buff should not less than equal zero or greater than 4096 byte
  */
 int cmdExec(const char *cmd, char *output, unsigned int size_buff);
+
+/* Commands that can be run with cmdExecSecure(). Each maps to a fixed
+ * v_secure_popen() command template in system_utils.c. */
+typedef enum {
+    eSecCmdGetServiceUrl = 0    /* "GetServiceUrl <iArg> <pArg>" */
+} SECURE_SYSCMD;
+
+/** Description: Run a predefined command via v_secure_popen and return its output.
+ *
+ *  @param eCmd: command to run (see SECURE_SYSCMD).
+ *  @param iArg: integer argument (e.g. GetServiceUrl request type).
+ *  @param pArg: string argument; passed as a single argument and never
+ *               interpreted by a shell, so it must not be quoted.
+ *  @param output: buffer to receive the command output.
+ *  @param size_buff: size of output; must be > 0 and <= MAX_OUT_BUFF_POPEN.
+ *  @return RDK_API_SUCCESS 0 or RDK_API_FAILURE -1
+ *
+ *  Example:
+ *    cmdExecSecure(eSecCmdGetServiceUrl, 14, "/Images/file.tar", out, sizeof(out));
+ */
+int cmdExecSecure(SECURE_SYSCMD eCmd, int iArg, const char *pArg, char *output, unsigned int size_buff);
 
 int getFileSize(const char *file_name);
 int logFileData(const char *file_path);
