@@ -44,12 +44,12 @@ downloadUtil_gtest_SOURCES = ../dwnlutils/downloadUtil.c mocks/curl_mock.cpp moc
 
 # Apply common properties to each program
 common_device_api_gtest_CPPFLAGS = $(COMMON_CPPFLAGS)
-common_device_api_gtest_LDADD = $(COMMON_LDADD)
+common_device_api_gtest_LDADD = $(COMMON_LDADD) -lsecure_wrapper
 common_device_api_gtest_CXXFLAGS = $(COMMON_CXXFLAGS)
 common_device_api_gtest_CFLAGS = $(COMMON_CXXFLAGS)
 
 system_utils_gtest_CPPFLAGS = $(COMMON_CPPFLAGS)
-system_utils_gtest_LDADD = $(COMMON_LDADD)
+system_utils_gtest_LDADD = $(COMMON_LDADD) -lsecure_wrapper
 system_utils_gtest_CXXFLAGS = $(COMMON_CXXFLAGS)
 system_utils_gtest_CFLAGS = $(COMMON_CXXFLAGS)
 
