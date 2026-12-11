@@ -20,6 +20,8 @@
 #include <gmock/gmock.h>
 #include <iostream>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 extern "C" {
 #include "system_utils.h"
@@ -109,6 +111,41 @@ TEST_F(SystemUtilsTestFixture, cmdExec_Valid_Inputs)
     char command[200] = "ls";
     EXPECT_EQ(cmdExec(command, Output, sizeof(command)), 0);
     printf("output: %s", Output);
+}
+
+TEST_F(SystemUtilsTestFixture, cmdExecSecure_InvalidParams_Fail)
+{
+    char Output[64];
+    EXPECT_EQ(cmdExecSecure(eSecCmdGetServiceUrl, 14, NULL, Output, sizeof(Output)), RDK_API_FAILURE);
+    EXPECT_EQ(cmdExecSecure(eSecCmdGetServiceUrl, 14, "/x", NULL, sizeof(Output)), RDK_API_FAILURE);
+    EXPECT_EQ(cmdExecSecure(eSecCmdGetServiceUrl, 14, "/x", Output, 0), RDK_API_FAILURE);
+    EXPECT_EQ(cmdExecSecure(eSecCmdGetServiceUrl, 14, "/x", Output, MAX_OUT_BUFF_POPEN + 1), RDK_API_FAILURE);
+    EXPECT_EQ(cmdExecSecure((SECURE_SYSCMD)99, 14, "/x", Output, sizeof(Output)), RDK_API_FAILURE);
+}
+
+TEST_F(SystemUtilsTestFixture, cmdExecSecure_GetServiceUrl_PassesArguments)
+{
+    char Output[256];
+    char dir[] = "/tmp/system_utils_bin_XXXXXX";
+    char script[128];
+    ASSERT_NE(mkdtemp(dir), nullptr);
+    snprintf(script, sizeof(script), "%s/GetServiceUrl", dir);
+    int script_fd = open(script, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+    ASSERT_GE(script_fd, 0);
+    FILE *fp = fdopen(script_fd, "w");
+    ASSERT_NE(fp, nullptr);
+    fputs("#!/bin/sh\nprintf 'argc=%s a1=[%s] a2=[%s]' \"$#\" \"$1\" \"$2\"\n", fp);
+    fclose(fp);
+    ASSERT_EQ(chmod(script, 0755), 0);
+    std::string oldPath = getenv("PATH") ? getenv("PATH") : "";
+    setenv("PATH", (std::string(dir) + ":" + oldPath).c_str(), 1);
+
+    EXPECT_EQ(cmdExecSecure(eSecCmdGetServiceUrl, 14, "/Images/file-signed.tar", Output, sizeof(Output)), RDK_API_SUCCESS);
+    EXPECT_STREQ(Output, "argc=2 a1=[14] a2=[/Images/file-signed.tar]");
+
+    setenv("PATH", oldPath.c_str(), 1);
+    unlink(script);
+    rmdir(dir);
 }
 
 /* 3.getFileSize */

@@ -35,6 +35,7 @@
 #include <time.h>
 #include <fnmatch.h>
 #include <strings.h>
+#include <secure_wrapper.h>
 
 /** Description: File present check.
  *
@@ -55,6 +56,44 @@ int filePresentCheck(const char *file_name) {
     ret = stat(file_name, &sfile);
     //SWLOG_INFO("%s name:%s:ret:%d\n", __FUNCTION__, file_name, ret);
     return ret;
+}
+
+/** Description: Run a predefined command via v_secure_popen and return its output.
+ *  See system_utils.h for details.
+ */
+int cmdExecSecure(SECURE_SYSCMD eCmd, int iArg, const char *pArg, char *output, unsigned int size_buff) {
+    FILE *fp = NULL;
+    size_t nbytes_read;
+
+    if(pArg == NULL || output == NULL || size_buff == 0) {
+        COMMONUTILITIES_ERROR("%s Invalid Parameter\n", __FUNCTION__);
+        return RDK_API_FAILURE;
+    }
+    if(size_buff > MAX_OUT_BUFF_POPEN) {
+        COMMONUTILITIES_ERROR("%s size_buff should not be > %d. Provided buffer size=%u\n", __FUNCTION__, MAX_OUT_BUFF_POPEN, size_buff);
+        return RDK_API_FAILURE;
+    }
+    *output = '\0';
+    switch(eCmd) {
+        case eSecCmdGetServiceUrl:
+            fp = v_secure_popen("r", SECCMD_GETSERVICEURL, iArg, pArg);
+            break;
+        default:
+            COMMONUTILITIES_ERROR("%s unknown command %d\n", __FUNCTION__, (int)eCmd);
+            return RDK_API_FAILURE;
+    }
+    if(fp == NULL) {
+        COMMONUTILITIES_ERROR("%s Failed to open pipe for command %d\n", __FUNCTION__, (int)eCmd);
+        return RDK_API_FAILURE;
+    }
+    nbytes_read = fread(output, 1, size_buff - 1, fp);
+    output[nbytes_read] = '\0';
+    if (v_secure_pclose(fp) != 0) {
+        COMMONUTILITIES_ERROR("%s Command %d failed\n", __FUNCTION__, (int)eCmd);
+        return RDK_API_FAILURE;
+    }
+    COMMONUTILITIES_INFO("%s Successful read %zu bytes\n", __FUNCTION__, nbytes_read);
+    return RDK_API_SUCCESS;
 }
 
 /** Description: Execute the Linux commands from process and return the output back.
