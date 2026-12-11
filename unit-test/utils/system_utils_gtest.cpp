@@ -20,6 +20,8 @@
 #include <gmock/gmock.h>
 #include <iostream>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 extern "C" {
 #include "system_utils.h"
@@ -128,7 +130,9 @@ TEST_F(SystemUtilsTestFixture, cmdExecSecure_GetServiceUrl_PassesArguments)
     char script[128];
     ASSERT_NE(mkdtemp(dir), nullptr);
     snprintf(script, sizeof(script), "%s/GetServiceUrl", dir);
-    FILE *fp = fopen(script, "w");
+    int script_fd = open(script, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+    ASSERT_GE(script_fd, 0);
+    FILE *fp = fdopen(script_fd, "w");
     ASSERT_NE(fp, nullptr);
     fputs("#!/bin/sh\nprintf 'argc=%s a1=[%s] a2=[%s]' \"$#\" \"$1\" \"$2\"\n", fp);
     fclose(fp);
