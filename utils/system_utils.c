@@ -88,7 +88,10 @@ int cmdExecSecure(SECURE_SYSCMD eCmd, int iArg, const char *pArg, char *output, 
     }
     nbytes_read = fread(output, 1, size_buff - 1, fp);
     output[nbytes_read] = '\0';
-    v_secure_pclose(fp);
+    if (v_secure_pclose(fp) != 0) {
+        COMMONUTILITIES_ERROR("%s Command %d failed\n", __FUNCTION__, (int)eCmd);
+        return RDK_API_FAILURE;
+    }
     COMMONUTILITIES_INFO("%s Successful read %zu bytes\n", __FUNCTION__, nbytes_read);
     return RDK_API_SUCCESS;
 }
