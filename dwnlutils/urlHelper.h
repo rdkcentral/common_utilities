@@ -132,6 +132,8 @@ CURLcode setCommonCurlOpt(CURL *curl, const char *url, char *pPostFields, bool s
 CURLcode setCurlProgress(CURL *curl, struct curlprogress *curl_progress);
 CURLcode setThrottleMode(CURL *curl, curl_off_t max_dwnl_speed);
 char *printCurlError(int curl_ret_code);
+void urlHelperEnableErrorBuffer(CURL *curl);
+void urlHelperLogCurlFailure(CURL *curl, CURLcode curlcode);
 struct curl_slist* SetRequestHeaders(CURL *curl, struct curl_slist *pslist, char *pHeader);
 CURLcode SetPostFields(CURL *curl, char *pPostFields);
 int urlHelperPutReuqest(CURL *curl, void *upData, int *httpCode_ret_status, CURLcode *curl_ret_status);
