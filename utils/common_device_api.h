@@ -62,7 +62,7 @@
 
 #endif
 
-
+#define SECURE_DEBUG_CONFIG_FILE_PATH "/opt/secure/SecureDebugConfig.json"
 
 /* function GetAccountID - gets the account ID of the device.
 
@@ -123,6 +123,12 @@ size_t GetBuildType(char *pBuildType, size_t szBufSize, BUILDTYPE *peBuildTypeOu
  * RETURN - true if debug services are unlocked, false otherwise.
  */
 bool RDK_isDbgSrvUnlocked(void);
+
+/* Retrieves a value from the installed secure debug JSON configuration.
+ * jsonPath uses JSON Pointer syntax, for example "/data/0/value/data/ssh/expiry".
+ * The serialized cJSON value is copied to responseBuf without truncation.
+ */
+bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t responseBufSize);
 
 /* function GetFirmwareVersion - gets the firmware version of the device.
 

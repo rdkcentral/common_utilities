@@ -116,6 +116,171 @@ bool getSecureDebugConfig(const char *appsDebugId, char *responseBuf, size_t res
     return false;
 }
 
+bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t responseBufSize)
+{
+    char *fileContents = NULL;
+    char *pathCopy = NULL;
+    char *pathSegment = NULL;
+    cJSON *root = NULL;
+    cJSON *current = NULL;
+    char *serializedString = NULL;
+    bool success = false;
+    size_t fileSize;
+
+    if (responseBuf && responseBufSize > 0)
+        *responseBuf = '\0';
+
+    if (!jsonPath || jsonPath[0] == '\0' || !responseBuf || responseBufSize == 0)
+    {
+        COMMONUTILITIES_ERROR("%s: Invalid input arguments\n", __FUNCTION__);
+        return false;
+    }
+
+    fileSize = GetFileContents(&fileContents, (char *)SECURE_DEBUG_CONFIG_FILE_PATH);
+    if (fileSize == 0 || !fileContents) {
+        COMMONUTILITIES_ERROR("%s: Failed to read secure debug configuration\n", __FUNCTION__);
+        return false;
+    }
+
+    root = cJSON_ParseWithOpts(fileContents, NULL, 1);
+    if (!root) {
+        COMMONUTILITIES_ERROR("%s: Failed to parse secure debug configuration\n", __FUNCTION__);
+        free(fileContents);
+        return false;
+    }
+
+    if (jsonPath[0] != '/') {
+        COMMONUTILITIES_ERROR("%s: JSON path must be JSON Pointer syntax\n", __FUNCTION__);
+        goto cleanup;
+    }
+
+    pathCopy = strdup(jsonPath);
+    if (!pathCopy) {
+        COMMONUTILITIES_ERROR("%s: Failed to allocate JSON path\n", __FUNCTION__);
+        goto cleanup;
+    }
+
+    current = root;
+    pathSegment = pathCopy + 1;
+
+    for (;;)
+    {
+        char *slash = strchr(pathSegment, '/');
+        char *decodedSegment;
+        char *decodedWrite;
+        char *decodedRead;
+
+        if (slash) *slash = '\0';
+
+        decodedSegment = strdup(pathSegment);
+        if (!decodedSegment) {
+            COMMONUTILITIES_ERROR("%s: Failed to allocate JSON path segment\n", __FUNCTION__);
+            goto cleanup;
+        }
+
+        decodedWrite = decodedSegment;
+        decodedRead = decodedSegment;
+        while (*decodedRead)
+        {
+            if (*decodedRead == '~')
+            {
+                if (decodedRead[1] == '0') {
+                    *decodedWrite++ = '~';
+                    decodedRead += 2;
+                    continue;
+                }
+                if (decodedRead[1] == '1') {
+                    *decodedWrite++ = '/';
+                    decodedRead += 2;
+                    continue;
+                }
+                free(decodedSegment);
+                COMMONUTILITIES_ERROR("%s: Invalid JSON Pointer escape\n", __FUNCTION__);
+                goto cleanup;
+            }
+            *decodedWrite++ = *decodedRead++;
+        }
+        *decodedWrite = '\0';
+
+        if (cJSON_IsObject(current))
+        {
+            current = cJSON_GetObjectItemCaseSensitive(current, decodedSegment);
+        }
+        else if (cJSON_IsArray(current))
+        {
+            char *end = NULL;
+            unsigned long index;
+
+            if (decodedSegment[0] == '\0') {
+                free(decodedSegment);
+                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                goto cleanup;
+            }
+            if (decodedSegment[0] == '0' && decodedSegment[1] != '\0') {
+                free(decodedSegment);
+                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                goto cleanup;
+            }
+            for (char *digit = decodedSegment; *digit; ++digit)
+            {
+                if (*digit < '0' || *digit > '9')
+                {
+                    free(decodedSegment);
+                    COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                    goto cleanup;
+                }
+            }
+
+            errno = 0;
+            index = strtoul(decodedSegment, &end, 10);
+            if (errno == ERANGE || !end || *end != '\0' || index >= (unsigned long)cJSON_GetArraySize(current)) {
+                free(decodedSegment);
+                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                goto cleanup;
+            }
+            current = cJSON_GetArrayItem(current, (int)index);
+        }
+        else
+        {
+            free(decodedSegment);
+            COMMONUTILITIES_ERROR("%s: Cannot traverse through a primitive value\n", __FUNCTION__);
+            goto cleanup;
+        }
+
+        free(decodedSegment);
+
+        if (!current) {
+            COMMONUTILITIES_ERROR("%s: JSON path member or index does not exist\n", __FUNCTION__);
+            goto cleanup;
+        }
+
+        if (!slash) break;
+
+        pathSegment = slash + 1;
+    }
+
+    serializedString = cJSON_PrintUnformatted(current);
+    if (!serializedString) {
+        COMMONUTILITIES_ERROR("%s: Failed to serialize JSON value\n", __FUNCTION__);
+        goto cleanup;
+    }
+
+    if (strlen(serializedString) + 1 > responseBufSize) {
+        COMMONUTILITIES_ERROR("%s: Response buffer too small. Required: %zu, Available: %zu\n", __FUNCTION__, strlen(serializedString) + 1, responseBufSize);
+        goto cleanup;
+    }
+
+    memcpy(responseBuf, serializedString, strlen(serializedString) + 1);
+    success = true;
+
+cleanup:
+    cJSON_free(serializedString);
+    cJSON_Delete(root);
+    free(pathCopy);
+    free(fileContents);
+    return success;
+}
+
 /* function stripinvalidchar - truncates a string when a space or control
     character is encountered.
 
