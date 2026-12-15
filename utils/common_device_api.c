@@ -125,7 +125,7 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
     cJSON *current = NULL;
     char *serializedString = NULL;
     bool success = false;
-    size_t serializedLength;
+    int written;
 
     if (responseBuf && responseBufSize > 0)
         *responseBuf = '\0';
@@ -246,13 +246,13 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
         goto cleanup;
     }
 
-    serializedLength = strlen(serializedString) + 1;
-    if (serializedLength > responseBufSize) {
-        COMMONUTILITIES_ERROR("%s: Response buffer too small. Required: %zu, Available: %zu\n", __FUNCTION__, serializedLength, responseBufSize);
+    written = snprintf(responseBuf, responseBufSize, "%s", serializedString);
+    if (written < 0 || (size_t)written >= responseBufSize) {
+        responseBuf[0] = '\0';
+        COMMONUTILITIES_ERROR("%s: Failed to copy JSON value or response buffer too small\n", __FUNCTION__);
         goto cleanup;
     }
 
-    memcpy(responseBuf, serializedString, serializedLength);
     success = true;
 
 cleanup:
