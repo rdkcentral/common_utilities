@@ -125,7 +125,7 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
     cJSON *current = NULL;
     char *serializedString = NULL;
     bool success = false;
-    size_t fileSize;
+    size_t serializedLength;
 
     if (responseBuf && responseBufSize > 0)
         *responseBuf = '\0';
@@ -136,8 +136,7 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
         return false;
     }
 
-    fileSize = GetFileContents(&fileContents, (char *)SECURE_DEBUG_CONFIG_FILE_PATH);
-    if (fileSize == 0 || !fileContents) {
+    if (GetFileContents(&fileContents, (char *)SECURE_DEBUG_CONFIG_FILE_PATH) == 0 || !fileContents) {
         COMMONUTILITIES_ERROR("%s: Failed to read secure debug configuration\n", __FUNCTION__);
         return false;
     }
@@ -145,8 +144,7 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
     root = cJSON_ParseWithOpts(fileContents, NULL, 1);
     if (!root) {
         COMMONUTILITIES_ERROR("%s: Failed to parse secure debug configuration\n", __FUNCTION__);
-        free(fileContents);
-        return false;
+        goto cleanup;
     }
 
     if (jsonPath[0] != '/') {
@@ -165,76 +163,62 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
 
     for (;;)
     {
-        char *slash = strchr(pathSegment, '/');
-        char *decodedSegment;
+        char *segmentEnd = pathSegment;
         char *decodedWrite;
-        char *decodedRead;
+        char *nextSegment;
 
-        if (slash) *slash = '\0';
-
-        decodedSegment = strdup(pathSegment);
-        if (!decodedSegment) {
-            COMMONUTILITIES_ERROR("%s: Failed to allocate JSON path segment\n", __FUNCTION__);
-            goto cleanup;
-        }
-
-        decodedWrite = decodedSegment;
-        decodedRead = decodedSegment;
-        while (*decodedRead)
+        decodedWrite = pathSegment;
+        while (*segmentEnd && *segmentEnd != '/')
         {
-            if (*decodedRead == '~')
+            if (*segmentEnd == '~')
             {
-                if (decodedRead[1] == '0') {
+                if (segmentEnd[1] == '0') {
                     *decodedWrite++ = '~';
-                    decodedRead += 2;
+                    segmentEnd += 2;
                     continue;
                 }
-                if (decodedRead[1] == '1') {
+                if (segmentEnd[1] == '1') {
                     *decodedWrite++ = '/';
-                    decodedRead += 2;
+                    segmentEnd += 2;
                     continue;
                 }
-                free(decodedSegment);
                 COMMONUTILITIES_ERROR("%s: Invalid JSON Pointer escape\n", __FUNCTION__);
                 goto cleanup;
             }
-            *decodedWrite++ = *decodedRead++;
+            *decodedWrite++ = *segmentEnd++;
         }
+
+        nextSegment = *segmentEnd == '/' ? segmentEnd + 1 : NULL;
         *decodedWrite = '\0';
 
         if (cJSON_IsObject(current))
         {
-            current = cJSON_GetObjectItemCaseSensitive(current, decodedSegment);
+            current = cJSON_GetObjectItemCaseSensitive(current, pathSegment);
         }
         else if (cJSON_IsArray(current))
         {
-            char *end = NULL;
             unsigned long index;
 
-            if (decodedSegment[0] == '\0') {
-                free(decodedSegment);
+            if (pathSegment[0] == '\0') {
                 COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
-            if (decodedSegment[0] == '0' && decodedSegment[1] != '\0') {
-                free(decodedSegment);
+            if (pathSegment[0] == '0' && pathSegment[1] != '\0') {
                 COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
-            for (char *digit = decodedSegment; *digit; ++digit)
+            for (char *digit = pathSegment; *digit; ++digit)
             {
                 if (*digit < '0' || *digit > '9')
                 {
-                    free(decodedSegment);
                     COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
                     goto cleanup;
                 }
             }
 
             errno = 0;
-            index = strtoul(decodedSegment, &end, 10);
-            if (errno == ERANGE || !end || *end != '\0' || index >= (unsigned long)cJSON_GetArraySize(current)) {
-                free(decodedSegment);
+            index = strtoul(pathSegment, NULL, 10);
+            if (errno == ERANGE || index >= (unsigned long)cJSON_GetArraySize(current)) {
                 COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
@@ -242,21 +226,18 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
         }
         else
         {
-            free(decodedSegment);
             COMMONUTILITIES_ERROR("%s: Cannot traverse through a primitive value\n", __FUNCTION__);
             goto cleanup;
         }
-
-        free(decodedSegment);
 
         if (!current) {
             COMMONUTILITIES_ERROR("%s: JSON path member or index does not exist\n", __FUNCTION__);
             goto cleanup;
         }
 
-        if (!slash) break;
+        if (!nextSegment) break;
 
-        pathSegment = slash + 1;
+        pathSegment = nextSegment;
     }
 
     serializedString = cJSON_PrintUnformatted(current);
@@ -265,12 +246,13 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
         goto cleanup;
     }
 
-    if (strlen(serializedString) + 1 > responseBufSize) {
-        COMMONUTILITIES_ERROR("%s: Response buffer too small. Required: %zu, Available: %zu\n", __FUNCTION__, strlen(serializedString) + 1, responseBufSize);
+    serializedLength = strlen(serializedString) + 1;
+    if (serializedLength > responseBufSize) {
+        COMMONUTILITIES_ERROR("%s: Response buffer too small. Required: %zu, Available: %zu\n", __FUNCTION__, serializedLength, responseBufSize);
         goto cleanup;
     }
 
-    memcpy(responseBuf, serializedString, strlen(serializedString) + 1);
+    memcpy(responseBuf, serializedString, serializedLength);
     success = true;
 
 cleanup:

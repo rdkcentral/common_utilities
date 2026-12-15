@@ -24,10 +24,9 @@
 #include <string.h>
 
 static bool parseNonNegativeJsonInteger(const char *value, uint64_t *result) {
-    char *end = NULL;
     unsigned long long parsed;
 
-    if (!value || value[0] == '\0' || value[0] == '-' || !result) return false;
+    if (!value || value[0] == '\0' || !result) return false;
 
     for (const char *digit = value; *digit; ++digit)
     {
@@ -36,8 +35,8 @@ static bool parseNonNegativeJsonInteger(const char *value, uint64_t *result) {
     }
 
     errno = 0;
-    parsed = strtoull(value, &end, 10);
-    if (errno == ERANGE || !end || *end != '\0' || parsed > UINT64_MAX) return false;
+    parsed = strtoull(value, NULL, 10);
+    if (errno == ERANGE || parsed > UINT64_MAX) return false;
 
     *result = (uint64_t)parsed;
     return true;
@@ -75,7 +74,7 @@ int main(int argc, char *argv[]) {
         }
 
         currentTime = getCurrentSysTimeSec();
-        if (currentTime == (time_t)-1 || currentTime < 0 || currentTime == 0)
+        if (currentTime <= 0)
         {
             fprintf(stderr, "Failed to retrieve the current system time\n");
             return 1;
