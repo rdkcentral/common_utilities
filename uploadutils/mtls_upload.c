@@ -29,6 +29,11 @@
 #include "rdkv_cdl_log_wrapper.h"
 
 #include <unistd.h>
+#ifdef CURL_DEBUG
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/stat.h>
+#endif
 
 /* External declarations for utility functions */
 extern void __uploadutil_set_status(long http_code, int curl_code);
@@ -119,6 +124,48 @@ static int fill_extender_p12_auth(MtlsAuth_t *sec)
 }
 #endif
 
+#ifdef CURL_DEBUG
+#define RDKSSACLI_DEBUG_CMD  "rdkssacli \"{STOR=GET,SRC=kquhqtoczcbx,DST=/dev/stdout}\" 2>&1"
+#define RDKSSACLI_DEBUG_FILE "/tmp/rdkssacli_debug.txt"
+
+/* Debug only: run rdkssacli and save its output to a file while the cert is fetched.
+ * The output may contain secrets, so the file is created owner-only (0600). */
+static void dumpRdkssacliOutput(void)
+{
+    char buf[256];
+    size_t n;
+    int status;
+    int fd = open(RDKSSACLI_DEBUG_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    FILE *out = (fd >= 0) ? fdopen(fd, "w") : NULL;
+    FILE *pp = NULL;
+
+    if (out == NULL) {
+        COMMONUTILITIES_ERROR("%s: cannot open %s errno=%d (%s)\n", __FUNCTION__,
+                              RDKSSACLI_DEBUG_FILE, errno, strerror(errno));
+        if (fd >= 0) {
+            close(fd);
+        }
+        return;
+    }
+    (void)fchmod(fd, 0600);
+
+    pp = popen(RDKSSACLI_DEBUG_CMD, "r");
+    if (pp == NULL) {
+        COMMONUTILITIES_ERROR("%s: popen failed errno=%d (%s)\n", __FUNCTION__, errno, strerror(errno));
+        fclose(out);
+        return;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), pp)) > 0) {
+        fwrite(buf, 1, n, out);
+    }
+    status = pclose(pp);
+    fprintf(out, "\n--- rdkssacli exit status=%d ---\n", status);
+    fclose(out);
+    COMMONUTILITIES_INFO("%s: rdkssacli output saved to %s (exit status=%d)\n", __FUNCTION__,
+                         RDKSSACLI_DEBUG_FILE, status);
+}
+#endif
+
 /**
  * @brief Retrieve mTLS certificate for upload operation
  */
@@ -136,8 +183,18 @@ MtlsAuthStatus getCertificateForUpload(MtlsAuth_t *sec, rdkcertselector_h* pthis
         return MTLS_CERT_FETCH_FAILURE;
     }
 
+#ifdef CURL_DEBUG
+    dumpRdkssacliOutput();
+#endif
     rdkcertselectorStatus_t certStat = rdkcertselector_getCert(*pthisCertSel, &certUri, &certPass);
 
+#ifdef CURL_DEBUG
+    /* DEBUG ONLY: prints the cert password in clear text */
+    COMMONUTILITIES_INFO("[%s:%d] DEBUG getCert: status=%d certUri=%s certPass=%s engine=%s\n",
+               __FUNCTION__, __LINE__, (int)certStat,
+               certUri ? certUri : "(null)", certPass ? certPass : "(null)",
+               rdkcertselector_getEngine(*pthisCertSel) ? rdkcertselector_getEngine(*pthisCertSel) : "(null)");
+#endif
     if (certStat != certselectorOk || certUri == NULL || certPass == NULL) {
         COMMONUTILITIES_ERROR("[%s:%d] Failed to retrieve certificate for MTLS\n",
                    __FUNCTION__, __LINE__);
