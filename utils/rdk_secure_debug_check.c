@@ -81,13 +81,13 @@ int main(int argc, char *argv[]) {
             return 1;
         }
 
-        COMMONUTILITIES_DEBUG("SSH Time Validation: nbf=%llu, currentTime=%lld, exp=%llu\n", (unsigned long long)nbf, (long long)currentTime, (unsigned long long)exp);
+        COMMONUTILITIES_INFO("SSH Time Validation: nbf=%llu, currentTime=%lld, exp=%llu\n", (unsigned long long)nbf, (long long)currentTime, (unsigned long long)exp);
         if ((uint64_t)currentTime >= nbf && (uint64_t)currentTime < exp) {
-            COMMONUTILITIES_DEBUG("SSH Time Validation Result: VALID - Current time is within the permitted validity window\n");
+            COMMONUTILITIES_INFO("SSH Time Validation Result: VALID - Current time is within the permitted validity window\n");
             return 0;
         }
 
-        COMMONUTILITIES_DEBUG("SSH Time Validation Result: INVALID - Current time is outside the permitted validity window\n");
+        COMMONUTILITIES_INFO("SSH Time Validation Result: INVALID - Current time is outside the permitted validity window\n");
         return 1;
     }
 
