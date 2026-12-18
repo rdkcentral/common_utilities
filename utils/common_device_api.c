@@ -132,29 +132,29 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
 
     if (!jsonPath || jsonPath[0] == '\0' || !responseBuf || responseBufSize == 0)
     {
-        COMMONUTILITIES_ERROR("%s: Invalid input arguments\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Invalid input arguments\n", __FUNCTION__);
         return false;
     }
 
     if (GetFileContents(&fileContents, (char *)SECURE_DEBUG_CONFIG_FILE_PATH) == 0 || !fileContents) {
-        COMMONUTILITIES_ERROR("%s: Failed to read secure debug configuration\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Failed to read secure debug configuration\n", __FUNCTION__);
         return false;
     }
 
     root = cJSON_ParseWithOpts(fileContents, NULL, 1);
     if (!root) {
-        COMMONUTILITIES_ERROR("%s: Failed to parse secure debug configuration\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Failed to parse secure debug configuration\n", __FUNCTION__);
         goto cleanup;
     }
 
     if (jsonPath[0] != '/') {
-        COMMONUTILITIES_ERROR("%s: JSON path must be JSON Pointer syntax\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: JSON path must be JSON Pointer syntax\n", __FUNCTION__);
         goto cleanup;
     }
 
     pathCopy = strdup(jsonPath);
     if (!pathCopy) {
-        COMMONUTILITIES_ERROR("%s: Failed to allocate JSON path\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Failed to allocate JSON path\n", __FUNCTION__);
         goto cleanup;
     }
 
@@ -182,7 +182,7 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
                     segmentEnd += 2;
                     continue;
                 }
-                COMMONUTILITIES_ERROR("%s: Invalid JSON Pointer escape\n", __FUNCTION__);
+                COMMONUTILITIES_INFO("%s: Invalid JSON Pointer escape\n", __FUNCTION__);
                 goto cleanup;
             }
             *decodedWrite++ = *segmentEnd++;
@@ -200,18 +200,18 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
             unsigned long index;
 
             if (pathSegment[0] == '\0') {
-                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                COMMONUTILITIES_INFO("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
             if (pathSegment[0] == '0' && pathSegment[1] != '\0') {
-                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                COMMONUTILITIES_INFO("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
             for (char *digit = pathSegment; *digit; ++digit)
             {
                 if (*digit < '0' || *digit > '9')
                 {
-                    COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                    COMMONUTILITIES_INFO("%s: Invalid array index\n", __FUNCTION__);
                     goto cleanup;
                 }
             }
@@ -219,19 +219,19 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
             errno = 0;
             index = strtoul(pathSegment, NULL, 10);
             if (errno == ERANGE || index >= (unsigned long)cJSON_GetArraySize(current)) {
-                COMMONUTILITIES_ERROR("%s: Invalid array index\n", __FUNCTION__);
+                COMMONUTILITIES_INFO("%s: Invalid array index\n", __FUNCTION__);
                 goto cleanup;
             }
             current = cJSON_GetArrayItem(current, (int)index);
         }
         else
         {
-            COMMONUTILITIES_ERROR("%s: Cannot traverse through a primitive value\n", __FUNCTION__);
+            COMMONUTILITIES_INFO("%s: Cannot traverse through a primitive value\n", __FUNCTION__);
             goto cleanup;
         }
 
         if (!current) {
-            COMMONUTILITIES_ERROR("%s: JSON path member or index does not exist\n", __FUNCTION__);
+            COMMONUTILITIES_INFO("%s: JSON path member or index does not exist\n", __FUNCTION__);
             goto cleanup;
         }
 
@@ -242,14 +242,14 @@ bool getSecureDebugJsonValue(const char *jsonPath, char *responseBuf, size_t res
 
     serializedString = cJSON_PrintUnformatted(current);
     if (!serializedString) {
-        COMMONUTILITIES_ERROR("%s: Failed to serialize JSON value\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Failed to serialize JSON value\n", __FUNCTION__);
         goto cleanup;
     }
 
     written = snprintf(responseBuf, responseBufSize, "%s", serializedString);
     if (written < 0 || (size_t)written >= responseBufSize) {
         responseBuf[0] = '\0';
-        COMMONUTILITIES_ERROR("%s: Failed to copy JSON value or response buffer too small\n", __FUNCTION__);
+        COMMONUTILITIES_INFO("%s: Failed to copy JSON value or response buffer too small\n", __FUNCTION__);
         goto cleanup;
     }
 
