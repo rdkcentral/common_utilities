@@ -62,14 +62,17 @@ int main(int argc, char *argv[]) {
         time_t currentTime;
 
         if (!getSecureDebugJsonValue("/nbf", nbfBuffer, sizeof(nbfBuffer))) {
+            COMMONUTILITIES_INFO("Failed to retrieve SSH nbf timestamp\n");
             fprintf(stderr, "Failed to retrieve SSH nbf timestamp\n");
             return 1;
         }
         if (!getSecureDebugJsonValue("/exp", expBuffer, sizeof(expBuffer))) {
+            COMMONUTILITIES_INFO("Failed to retrieve SSH exp timestamp\n");
             fprintf(stderr, "Failed to retrieve SSH exp timestamp\n");
             return 1;
         }
         if (!parseNonNegativeJsonInteger(nbfBuffer, &nbf) || !parseNonNegativeJsonInteger(expBuffer, &exp)) {
+            COMMONUTILITIES_INFO("SSH timestamps are not valid non-negative integers\n");
             fprintf(stderr, "SSH timestamps are not valid non-negative integers\n");
             return 1;
         }
@@ -77,6 +80,7 @@ int main(int argc, char *argv[]) {
         currentTime = getCurrentSysTimeSec();
         if (currentTime <= 0)
         {
+            COMMONUTILITIES_INFO("Failed to retrieve the current system time\n");
             fprintf(stderr, "Failed to retrieve the current system time\n");
             return 1;
         }
