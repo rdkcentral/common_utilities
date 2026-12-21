@@ -51,7 +51,15 @@ static bool parseNonNegativeJsonInteger(const char *value, uint64_t *result) {
  * 1 - debug services are locked
  */
 int main(int argc, char *argv[]) {
-    if (argc == 1) return RDK_isDbgSrvUnlocked() ? 0 : 1;
+    int result = 1;
+
+    log_init();
+
+    if (argc == 1) {
+        result = RDK_isDbgSrvUnlocked() ? 0 : 1;
+        log_exit();
+        return result;
+    }
 
     if (argc == 2 && strcmp(argv[1], "ssh") == 0)
     {
@@ -64,16 +72,19 @@ int main(int argc, char *argv[]) {
         if (!getSecureDebugJsonValue("/nbf", nbfBuffer, sizeof(nbfBuffer))) {
             COMMONUTILITIES_INFO("Failed to retrieve SSH nbf timestamp\n");
             fprintf(stderr, "Failed to retrieve SSH nbf timestamp\n");
+            log_exit();
             return 1;
         }
         if (!getSecureDebugJsonValue("/exp", expBuffer, sizeof(expBuffer))) {
             COMMONUTILITIES_INFO("Failed to retrieve SSH exp timestamp\n");
             fprintf(stderr, "Failed to retrieve SSH exp timestamp\n");
+            log_exit();
             return 1;
         }
         if (!parseNonNegativeJsonInteger(nbfBuffer, &nbf) || !parseNonNegativeJsonInteger(expBuffer, &exp)) {
             COMMONUTILITIES_INFO("SSH timestamps are not valid non-negative integers\n");
             fprintf(stderr, "SSH timestamps are not valid non-negative integers\n");
+            log_exit();
             return 1;
         }
 
@@ -82,19 +93,26 @@ int main(int argc, char *argv[]) {
         {
             COMMONUTILITIES_INFO("Failed to retrieve the current system time\n");
             fprintf(stderr, "Failed to retrieve the current system time\n");
+            log_exit();
             return 1;
         }
 
         COMMONUTILITIES_INFO("SSH Time Validation: nbf=%llu, currentTime=%lld, exp=%llu\n", (unsigned long long)nbf, (long long)currentTime, (unsigned long long)exp);
+        fprintf(stdout, "SSH Time Validation: nbf=%llu, currentTime=%lld, exp=%llu\n", (unsigned long long)nbf, (long long)currentTime, (unsigned long long)exp);
         if ((uint64_t)currentTime >= nbf && (uint64_t)currentTime < exp) {
             COMMONUTILITIES_INFO("SSH Time Validation Result: VALID - Current time is within the permitted validity window\n");
+            fprintf(stdout, "SSH Time Validation Result: VALID - Current time is within the permitted validity window\n");
+            log_exit();
             return 0;
         }
 
         COMMONUTILITIES_INFO("SSH Time Validation Result: INVALID - Current time is outside the permitted validity window\n");
+        fprintf(stdout, "SSH Time Validation Result: INVALID - Current time is outside the permitted validity window\n");
+        log_exit();
         return 1;
     }
 
     fprintf(stderr, "Usage: rdk-secure-debug-check [ssh]\n");
+    log_exit();
     return 1;
 }
