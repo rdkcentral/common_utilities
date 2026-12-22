@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <limits.h>
 #include <unistd.h>
+#include <secure_wrapper.h>
 
 #define PARTNERID_INFO_FILE "/tmp/partnerId.out"
 
@@ -229,16 +230,16 @@ size_t GetPartnerId( char *pPartnerId, size_t szBufSize )
             fgets( pPartnerId, szBufSize, fp );
             fclose( fp );
         }
-        else if( (fp = popen( "syscfg get PartnerID", "r" )) != NULL )
-        {
-            fgets( pPartnerId, szBufSize, fp );
-            pclose( fp );
-        }			
         else
         {
-            snprintf( pPartnerId, szBufSize, "comcast" );
+            unsigned int outputSize = szBufSize > MAX_OUT_BUFF_POPEN
+                ? MAX_OUT_BUFF_POPEN : (unsigned int)szBufSize;
+            if (cmdExecSecure(eSecCmdGetPartnerId, 0, "", pPartnerId, outputSize) != RDK_API_SUCCESS)
+            {
+                COMMONUTILITIES_ERROR("GetPartnerId: cmdExecSecure failed\n");
+            }
         }
-        i = stripinvalidchar( pPartnerId, szBufSize );      // remove newline etc.
+	i = stripinvalidchar( pPartnerId, szBufSize );      // remove newline etc.
     }
     else
     {
