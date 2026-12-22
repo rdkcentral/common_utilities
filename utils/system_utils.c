@@ -78,6 +78,9 @@ int cmdExecSecure(SECURE_SYSCMD eCmd, int iArg, const char *pArg, char *output, 
         case eSecCmdGetServiceUrl:
             fp = v_secure_popen("r", SECCMD_GETSERVICEURL, iArg, pArg);
             break;
+	case eSecCmdGetPartnerId:
+            fp = v_secure_popen("r", "syscfg get PartnerID");
+            break;
         default:
             COMMONUTILITIES_ERROR("%s unknown command %d\n", __FUNCTION__, (int)eCmd);
             return RDK_API_FAILURE;

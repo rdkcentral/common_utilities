@@ -230,22 +230,18 @@ size_t GetPartnerId( char *pPartnerId, size_t szBufSize )
             fgets( pPartnerId, szBufSize, fp );
             fclose( fp );
         }
-        else if( (fp = v_secure_popen( "r", "syscfg get PartnerID" )) != NULL )
-        {
-            if (fgets( pPartnerId, szBufSize, fp ) == NULL)
-	        {
-		        pPartnerId[0] = '\0';
-            }
-            if (v_secure_pclose( fp ) != 0)
-            {
-		        COMMONUTILITIES_ERROR("GetPartnerId: v_secure_pclose failed\n");	
-	        }
-	    }
         else
         {
-            snprintf( pPartnerId, szBufSize, "comcast" );
+            if (szBufSize > MAX_OUT_BUFF_POPEN || szBufSize > UINT_MAX)
+            {
+                COMMONUTILITIES_ERROR("GetPartnerId: Invalid buffer size\n");
+            }
+            else if (cmdExecSecure(eSecCmdGetPartnerId, 0, "", pPartnerId, (unsigned int)szBufSize) != RDK_API_SUCCESS)
+            {
+                COMMONUTILITIES_ERROR("GetPartnerId: cmdExecSecure failed\n");
+            }
         }
-        i = stripinvalidchar( pPartnerId, szBufSize );      // remove newline etc.
+	i = stripinvalidchar( pPartnerId, szBufSize );      // remove newline etc.
     }
     else
     {

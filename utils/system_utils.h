@@ -59,6 +59,7 @@ int cmdExec(const char *cmd, char *output, unsigned int size_buff);
  * v_secure_popen() command template in system_utils.c. */
 typedef enum {
     eSecCmdGetServiceUrl = 0    /* "GetServiceUrl <iArg> <pArg>" */
+    eSecCmdGetPartnerId = 1   /* "syscfg get PartnerID" */
 } SECURE_SYSCMD;
 
 /** Description: Run a predefined command via v_secure_popen and return its output.
