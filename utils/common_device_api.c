@@ -232,11 +232,9 @@ size_t GetPartnerId( char *pPartnerId, size_t szBufSize )
         }
         else
         {
-            if (szBufSize > MAX_OUT_BUFF_POPEN || szBufSize > UINT_MAX)
-            {
-                COMMONUTILITIES_ERROR("GetPartnerId: Invalid buffer size\n");
-            }
-            else if (cmdExecSecure(eSecCmdGetPartnerId, 0, "", pPartnerId, (unsigned int)szBufSize) != RDK_API_SUCCESS)
+            unsigned int outputSize = szBufSize > MAX_OUT_BUFF_POPEN
+                ? MAX_OUT_BUFF_POPEN : (unsigned int)szBufSize;
+            if (cmdExecSecure(eSecCmdGetPartnerId, 0, "", pPartnerId, outputSize) != RDK_API_SUCCESS)
             {
                 COMMONUTILITIES_ERROR("GetPartnerId: cmdExecSecure failed\n");
             }
