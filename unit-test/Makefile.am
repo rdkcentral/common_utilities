@@ -49,7 +49,7 @@ common_device_api_gtest_CXXFLAGS = $(COMMON_CXXFLAGS)
 common_device_api_gtest_CFLAGS = $(COMMON_CXXFLAGS)
 
 system_utils_gtest_CPPFLAGS = $(COMMON_CPPFLAGS)
-system_utils_gtest_LDADD = $(COMMON_LDADD)
+system_utils_gtest_LDADD = $(COMMON_LDADD) -lsecure_wrapper
 system_utils_gtest_CXXFLAGS = $(COMMON_CXXFLAGS)
 system_utils_gtest_CFLAGS = $(COMMON_CXXFLAGS)
 
